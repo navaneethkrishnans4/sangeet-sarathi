@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -9,6 +10,8 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 export async function GET() {
+  const denied = await requireRole("admin");
+  if (denied) return denied;
   try {
     const teachers = await prisma.teacherAcademy.findMany({
       include: {
@@ -42,7 +45,7 @@ export async function GET() {
 
     return NextResponse.json({ success: true, ledger });
   } catch (error: any) {
-    console.error("Ledger API error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error("Ledger API error:");
+    return NextResponse.json({ success: false, error: "Request failed" }, { status: 500 });
   }
 }

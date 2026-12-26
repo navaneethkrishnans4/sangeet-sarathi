@@ -1,3 +1,4 @@
+import SignOut from "@/components/SignOut";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./trinity.css";
@@ -24,6 +25,7 @@ export default function TrinityLayout({
 }) {
   return (
     <div className={`${geistSans.variable} ${geistMono.variable} font-sans trinity-scope min-h-screen bg-slate-900 text-white antialiased`}>
+      <SignOut />
       {children}
     </div>
   );

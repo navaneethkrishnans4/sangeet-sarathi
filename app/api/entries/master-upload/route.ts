@@ -1,3 +1,5 @@
+import { getFeeForGrade } from "@/lib/fees";
+import { requireRole } from "@/lib/access";
 import { NextResponse } from "next/server";
 import * as xlsx from "xlsx";
 import crypto from "crypto";
@@ -138,6 +140,8 @@ function parseCol39(val: any): { amount: number | null; billNo: string | null } 
 }
 
 export async function POST(req: Request) {
+  const denied = await requireRole("admin", true);
+  if (denied) return denied;
   try {
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
@@ -358,6 +362,7 @@ export async function POST(req: Request) {
           const parsed = parseFloat(String(rawFee).replace(/,/g, ""));
           if (!isNaN(parsed)) fee = parsed;
         }
+        if (!fee) fee = getFeeForGrade(grade);
         totalFeeAmount += fee;
 
         // Parse Column 39 (index 38) for batch amounts / bill numbers
@@ -543,7 +548,7 @@ export async function POST(req: Request) {
     });
 
   } catch (error: any) {
-    console.error("Master upload API error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error("Master upload API error:");
+    return NextResponse.json({ success: false, error: "Request failed" }, { status: 500 });
   }
 }

@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -9,6 +10,8 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 export async function GET(request: Request) {
+  const denied = await requireRole("admin");
+  if (denied) return denied;
   const { searchParams } = new URL(request.url);
   const table = searchParams.get("table") || "Candidate";
 
@@ -36,7 +39,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ success: true, data });
   } catch (error: any) {
-    console.error("Database API error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error("Database API error:");
+    return NextResponse.json({ success: false, error: "Request failed" }, { status: 500 });
   }
 }

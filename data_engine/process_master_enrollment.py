@@ -1,3 +1,4 @@
+from exam_fees import fee_for_grade
 import os
 import sys
 import re
@@ -207,6 +208,8 @@ def process_file(filepath, exam_suite_override=None, default_month="November", d
                     expected_fee = float(str(raw_fee).replace(",", "")) if raw_fee is not None else 0.0
                 except:
                     expected_fee = 0.0
+                if not expected_fee:
+                    expected_fee = fee_for_grade(grade)
 
                 stats["totalFeeAmount"] += expected_fee
 

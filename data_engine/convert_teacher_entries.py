@@ -233,17 +233,8 @@ MASTER_COLS = {
     "fee": "AL",
 }
 
-FEE_STRUCTURE = {
-    "IN": 5500,
-    "1": 6050,
-    "2": 6700,
-    "3": 7700,
-    "4": 8600,
-    "5": 9700,
-    "6": 11300,
-    "7": 12200,
-    "8": 13500
-}
+from exam_fees import fee_for_grade
+
 # Subject/instrument spelling & abbreviation normalization.
 # Key = normalized (lowercased, punctuation/spaces stripped) teacher text.
 # Value = the exact dropdown value used in the master.
@@ -818,7 +809,7 @@ def process_sheet_data(ws, source_name, music_subjects, music_catalog, rp_subjec
             "id_document_type": DEFAULTS["id_document_type"],
             "id_document_number": DEFAULTS["id_document_number"],
             "nationality": DEFAULTS["nationality"],
-            "fee": FEE_STRUCTURE.get(str(grade_code).upper()) if grade_code else None,
+            "fee": fee_for_grade(grade_code) if grade_code else None,
             "_dest_master": dest_master,
         }
 
@@ -1312,7 +1303,7 @@ def parse_whatsapp_file(path, music_subjects, music_catalog, rp_subjects, rp_cat
             "id_document_type": DEFAULTS["id_document_type"],
             "id_document_number": DEFAULTS["id_document_number"],
             "nationality": DEFAULTS["nationality"],
-            "fee": FEE_STRUCTURE.get(str(grade_code).upper()) if grade_code else None,
+            "fee": fee_for_grade(grade_code) if grade_code else None,
             "_dest_master": dest_master,
             "_suspicious_name": is_suspicious,
         }

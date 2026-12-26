@@ -1,63 +1,59 @@
+import { adminApp, requireRole } from "@/lib/access";
+import { getStorage } from "firebase-admin/storage";
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
-const connectionString = process.env.DATABASE_URL;
-const pool = new Pool({
-  connectionString,
-  max: 5,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 10000
-});
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
-export async function POST(req: Request) {
+function proof(id: string) {
+  const bucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+  if (!bucket) throw new Error("Storage not configured");
+  return getStorage(adminApp()).bucket(bucket).file(`private/payments/${id}`);
+}
+
+export async function POST(request: Request) {
+  const denied = await requireRole("admin", true);
+  if (denied) return denied;
   try {
-    const { 
-      submitterMobile, 
-      submitterName, 
-      paymentRefNote, 
-      paymentScreenshotBase64, 
-      paymentScreenshotFileName 
-    } = await req.json();
-
-    let screenshotUrl: string | null = null;
-    if (paymentScreenshotBase64 && typeof paymentScreenshotBase64 === "string") {
-      const matches = paymentScreenshotBase64.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
-      const base64Data = matches ? matches[2] : paymentScreenshotBase64;
-      const buffer = Buffer.from(base64Data, "base64");
-
-      const uploadsDir = path.join(process.cwd(), "public", "uploads", "payments");
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
-      }
-
-      const ext = (paymentScreenshotFileName && path.extname(paymentScreenshotFileName)) || ".png";
-      const safeBase = (submitterName || "payment").toLowerCase().replace(/[^a-z0-9]/g, "_");
-      const fileName = `${Date.now()}_${safeBase}${ext}`;
-      const filePath = path.join(uploadsDir, fileName);
-
-      fs.writeFileSync(filePath, buffer);
-      screenshotUrl = `/uploads/payments/${fileName}`;
-
-      await prisma.auditLog.create({
-        data: {
-          action: "PAYMENT_PROOF",
-          tableName: "Candidate",
-          recordId: submitterMobile || "UNKNOWN",
-          newValue: `Ref: ${paymentRefNote || "UPI"}, Screenshot: ${screenshotUrl}`,
-          description: `Payment Proof Uploaded by ${submitterName || "Submitter"} (${submitterMobile || ""})`
-        }
-      }).catch(err => console.warn("AuditLog warning:", err));
+    const { paymentScreenshotBase64, submitterMobile, paymentRefNote } = await request.json();
+    const match = typeof paymentScreenshotBase64 === "string" && paymentScreenshotBase64.length <= 7_000_000
+      && paymentScreenshotBase64.match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/]+=*)$/);
+    if (!match) return NextResponse.json({ error: "Invalid proof" }, { status: 400 });
+    const bytes = Buffer.from(match[2], "base64");
+    const signature = Buffer.from(match[1] === "png" ? "89504e470d0a1a0a" : "ffd8ff", "hex");
+    if (!bytes.subarray(0, signature.length).equals(signature) || bytes.length > 5_000_000) {
+      return NextResponse.json({ error: "Invalid proof" }, { status: 400 });
     }
-
+    const id = randomUUID();
+    const screenshotUrl = `/api/entries/enroll/proof?id=${id}`;
+    await proof(id).save(bytes, { contentType: "application/octet-stream", resumable: false });
+    await prisma.auditLog.create({ data: {
+      action: "PAYMENT_PROOF", tableName: "Candidate", recordId: submitterMobile || "UNKNOWN",
+      newValue: `Ref: ${paymentRefNote || "UPI"}, Screenshot: ${screenshotUrl}`,
+      description: "Payment proof uploaded"
+    } });
     return NextResponse.json({ success: true, screenshotUrl });
-  } catch (err: any) {
-    console.error("Proof upload error:", err);
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "Upload failed" }, { status: 500 });
+  }
+}
+
+export async function GET(request: Request) {
+  const denied = await requireRole("admin");
+  if (denied) return denied;
+  const id = new URL(request.url).searchParams.get("id");
+  if (!id || !/^[a-f0-9-]{36}$/.test(id)) return new Response(null, { status: 400 });
+  try {
+    const [bytes] = await proof(id).download();
+    return new Response(new Uint8Array(bytes), { headers: {
+      "Cache-Control": "private, no-store", "Content-Type": "application/octet-stream",
+      "Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"
+    } });
+  } catch {
+    return new Response(null, { status: 404 });
   }
 }

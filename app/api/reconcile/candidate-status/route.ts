@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -9,6 +10,8 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 export async function POST(request: Request) {
+  const denied = await requireRole("admin", true);
+  if (denied) return denied;
   try {
     const body = await request.json();
     const { candidateId, candidateIds, status } = body;
@@ -81,7 +84,7 @@ export async function POST(request: Request) {
       message: `Successfully updated ${idsToUpdate.length} candidate(s) to '${status}' with manual bank balance updated!`
     });
   } catch (error: any) {
-    console.error("Manual Candidate Reconcile API Error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error("Manual Candidate Reconcile API Error:");
+    return NextResponse.json({ success: false, error: "Request failed" }, { status: 500 });
   }
 }

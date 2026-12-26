@@ -1,9 +1,10 @@
+import { requireRole } from "@/lib/access";
 import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import * as fs from 'fs';
 import * as path from 'path';
-import { db } from '@/lib/firebase';
-import { collection, getDocs, writeBatch, doc } from 'firebase/firestore';
+import { getFirestore } from 'firebase-admin/firestore';
+import { adminApp } from '@/lib/access';
 
 // Helper to guess category
 function guessCategory(name: string): string {
@@ -24,11 +25,13 @@ function guessCategory(name: string): string {
     return 'accessories'; // Default fallback
 }
 
-export async function GET() {
+export async function POST() {
+  const denied = await requireRole("admin", true);
+  if (denied) return denied;
     try {
         const filePath = path.join(process.cwd(), 'items_temp.xlsx');
         if (!fs.existsSync(filePath)) {
-            return NextResponse.json({ error: 'Excel file not found at ' + filePath }, { status: 404 });
+            return NextResponse.json({ error: 'Excel file not found' }, { status: 404 });
         }
 
         const buf = fs.readFileSync(filePath);
@@ -38,12 +41,13 @@ export async function GET() {
         const data = XLSX.utils.sheet_to_json(sheet, { header: 1 }) as any[][];
 
         // Batch writes (limit 500 per batch)
-        const productsRef = collection(db, 'products');
+        const db = getFirestore(adminApp());
+        const productsRef = db.collection('products');
 
         // 1. Delete existing products
         // Note: For large collections, this should be done carefully. Assuming small collection for now.
-        const snapshot = await getDocs(productsRef);
-        const deleteBatch = writeBatch(db);
+        const snapshot = await productsRef.get();
+        const deleteBatch = db.batch();
         snapshot.docs.forEach((d) => {
             deleteBatch.delete(d.ref);
         });
@@ -51,7 +55,7 @@ export async function GET() {
         console.log(`Deleted ${snapshot.size} existing products.`);
 
         // 2. Process new data
-        let batch = writeBatch(db);
+        let batch = db.batch();
         let count = 0;
         let batchCount = 0;
         const processedItems = [];
@@ -114,7 +118,7 @@ export async function GET() {
                 images: ['https://images.unsplash.com/photo-1541689592655-f5f52825a3b8?q=80&w=800&auto=format&fit=crop'] // Placeholder
             };
 
-            const ref = doc(db, 'products', docId);
+            const ref = productsRef.doc(docId);
             batch.set(ref, product);
             processedItems.push(product);
             count++;
@@ -123,7 +127,7 @@ export async function GET() {
             // Commit every 400 items
             if (batchCount >= 400) {
                 await batch.commit();
-                batch = writeBatch(db);
+                batch = db.batch();
                 batchCount = 0;
             }
         }
@@ -139,7 +143,7 @@ export async function GET() {
         });
 
     } catch (error) {
-        console.error("Import failed:", error);
-        return NextResponse.json({ error: String(error) }, { status: 500 });
+        console.error("Import failed:");
+        return NextResponse.json({ error: "Request failed" }, { status: 500 });
     }
 }

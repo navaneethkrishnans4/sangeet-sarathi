@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/access";
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { Pool } from "pg";
@@ -17,59 +18,7 @@ const pool = new Pool({
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
-const FEE_MAP: Record<string, number> = {
-  "initial": 5500,
-  "in": 5500,
-  "grade 1": 6050,
-  "1": 6050,
-  "grade 2": 6700,
-  "2": 6700,
-  "grade 3": 7700,
-  "3": 7700,
-  "grade 4": 8600,
-  "4": 8600,
-  "grade 5": 9700,
-  "5": 9700,
-  "grade 6": 11300,
-  "6": 11300,
-  "grade 7": 12200,
-  "7": 12200,
-  "grade 8": 13500,
-  "8": 13500
-};
-
-function getFeeForGrade(grade: string): number {
-  if (!grade) return 0;
-  const clean = grade.toLowerCase().trim();
-  if (FEE_MAP[clean]) return FEE_MAP[clean];
-  const numMatch = clean.match(/\d+/);
-  if (numMatch && FEE_MAP[numMatch[0]]) return FEE_MAP[numMatch[0]];
-  if (clean.includes("init") || clean.includes("in")) return 5500;
-  return 0;
-}
-
-function normalizeGrade(grade: string): string {
-  if (!grade) return "Grade 1";
-  const clean = grade.toLowerCase().trim();
-  if (clean.includes("init") || clean === "in") return "Initial";
-
-  const match = clean.match(/(?:grade|geade)?\s*([1-8])(?:st|nd|rd|th)?\b/i) ||
-                clean.match(/\b([1-8])(?:st|nd|rd|th)?\s*(?:grade|geade)?\b/i);
-  if (match) {
-    return `Grade ${match[1]}`;
-  }
-
-  if (/\b(one|first)\b/i.test(clean)) return "Grade 1";
-  if (/\b(two|second)\b/i.test(clean)) return "Grade 2";
-  if (/\b(three|third)\b/i.test(clean)) return "Grade 3";
-  if (/\b(four|fourth)\b/i.test(clean)) return "Grade 4";
-  if (/\b(five|fifth)\b/i.test(clean)) return "Grade 5";
-  if (/\b(six|sixth)\b/i.test(clean)) return "Grade 6";
-  if (/\b(seven|seventh)\b/i.test(clean)) return "Grade 7";
-  if (/\b(eight|eighth)\b/i.test(clean)) return "Grade 8";
-
-  return grade.trim();
-}
+import { getFeeForGrade, normalizeGrade } from "@/lib/fees";
 
 function normalizeInstrument(inst: string, fallbackSuite?: string): { instrument: string; examType: string } {
   const clean = (inst || "").toLowerCase().trim();
@@ -184,6 +133,8 @@ async function resolveTeacher(
 }
 
 export async function POST(req: Request) {
+  const denied = await requireRole("staff", true);
+  if (denied) return denied;
   try {
     const { firstName, lastName, dob, gender, examSuite, grade, subject, teacherName, schoolName, email, sessionMonth } = await req.json();
 
@@ -245,7 +196,7 @@ export async function POST(req: Request) {
         newValue: `Fee: ${fee}, Teacher: ${teacherInfo.displayName} (${teacherInfo.teacherId}), Month: ${targetMonth}`,
         description: `Manual Entry: ${normFirstName} ${normLastName} (${normGrade} ${instrument})`
       }
-    }).catch(err => console.warn("AuditLog warning:", err));
+    }).catch(err => console.warn("AuditLog warning:"));
 
     const targetSheetId = examType === "Rock & Pop" ? ROCK_POP_MASTER_SHEET_ID : MUSIC_MASTER_SHEET_ID;
 
@@ -290,7 +241,7 @@ export async function POST(req: Request) {
     });
 
   } catch (error: any) {
-    console.error("API Error in /api/entries/manual:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error("API Error in /api/entries/manual:");
+    return NextResponse.json({ success: false, error: "Request failed" }, { status: 500 });
   }
 }

@@ -1,4 +1,5 @@
 import openpyxl
+import os
 from pathlib import Path
 import gspread
 
@@ -171,7 +172,7 @@ def create_dashboard(music_sheet_id, rp_sheet_id):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument('--music-sheet', default='1o-c-nrvq-LoQYyvAmGBgxsNQ6X9hll52LC-APwYxcqE')
-    parser.add_argument('--rp-sheet', default='1ee7cgY_YJjgTpMPtH7pQtVVDN1JWAjGlcONtqwae1VA')
+    parser.add_argument('--music-sheet', default=os.getenv("MUSIC_MASTER_SHEET_ID"), required=not os.getenv("MUSIC_MASTER_SHEET_ID"))
+    parser.add_argument('--rp-sheet', default=os.getenv("ROCK_POP_MASTER_SHEET_ID"), required=not os.getenv("ROCK_POP_MASTER_SHEET_ID"))
     args = parser.parse_args()
     create_dashboard(args.music_sheet, args.rp_sheet)

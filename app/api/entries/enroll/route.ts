@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
+import { sameOrigin } from "@/lib/access";
 import crypto from "crypto";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -27,59 +26,7 @@ const pool = new Pool({
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
-const FEE_MAP: Record<string, number> = {
-  "initial": 5500,
-  "in": 5500,
-  "grade 1": 6050,
-  "1": 6050,
-  "grade 2": 6700,
-  "2": 6700,
-  "grade 3": 7700,
-  "3": 7700,
-  "grade 4": 8600,
-  "4": 8600,
-  "grade 5": 9700,
-  "5": 9700,
-  "grade 6": 11300,
-  "6": 11300,
-  "grade 7": 12200,
-  "7": 12200,
-  "grade 8": 13500,
-  "8": 13500
-};
-
-function getFeeForGrade(grade: string): number {
-  if (!grade) return 0;
-  const clean = grade.toLowerCase().trim();
-  if (FEE_MAP[clean]) return FEE_MAP[clean];
-  const numMatch = clean.match(/\d+/);
-  if (numMatch && FEE_MAP[numMatch[0]]) return FEE_MAP[numMatch[0]];
-  if (clean.includes("init") || clean.includes("in")) return 5500;
-  return 0;
-}
-
-function normalizeGrade(grade: string): string {
-  if (!grade) return "Grade 1";
-  const clean = grade.toLowerCase().trim();
-  if (clean.includes("init") || clean === "in") return "Initial";
-
-  const match = clean.match(/(?:grade|geade)?\s*([1-8])(?:st|nd|rd|th)?\b/i) ||
-                clean.match(/\b([1-8])(?:st|nd|rd|th)?\s*(?:grade|geade)?\b/i);
-  if (match) {
-    return `Grade ${match[1]}`;
-  }
-
-  if (/\b(one|first)\b/i.test(clean)) return "Grade 1";
-  if (/\b(two|second)\b/i.test(clean)) return "Grade 2";
-  if (/\b(three|third)\b/i.test(clean)) return "Grade 3";
-  if (/\b(four|fourth)\b/i.test(clean)) return "Grade 4";
-  if (/\b(five|fifth)\b/i.test(clean)) return "Grade 5";
-  if (/\b(six|sixth)\b/i.test(clean)) return "Grade 6";
-  if (/\b(seven|seventh)\b/i.test(clean)) return "Grade 7";
-  if (/\b(eight|eighth)\b/i.test(clean)) return "Grade 8";
-
-  return grade.trim();
-}
+import { getFeeForGrade, GRADES_WITH_FEES } from "@/lib/fees";
 
 function generateUuid(name: string): string {
   const hash = crypto.createHash("sha1").update(name).digest("hex");
@@ -128,11 +75,7 @@ async function resolveTeacher(
 
   const teacher = await prisma.teacherAcademy.upsert({
     where: { uniqueKey },
-    update: {
-      teacherName: teacherName?.trim() ? toTitleCase(teacherName.trim()) : undefined,
-      schoolName: schoolName?.trim() ? toTitleCase(schoolName.trim()) : undefined,
-      primary_email: email?.trim() || undefined
-    },
+    update: {},
     create: {
       id: newId,
       uniqueKey,
@@ -147,6 +90,7 @@ async function resolveTeacher(
 }
 
 export async function POST(req: Request) {
+  if (!await sameOrigin()) return new Response(null, { status: 403 });
   try {
     const body = await req.json();
     const {
@@ -158,9 +102,6 @@ export async function POST(req: Request) {
       submitterMobile,
       submitterEmail,
       candidates,
-      paymentScreenshotBase64,
-      paymentScreenshotFileName,
-      paymentRefNote,
       sessionMonth
     } = body;
 
@@ -185,36 +126,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: "Please add at least one candidate." }, { status: 400 });
     }
 
+    if (body.paymentScreenshotBase64 || candidates.length > 100 ||
+        candidates.some(c => !GRADES_WITH_FEES.some(item => item.grade === c?.grade))) {
+      return NextResponse.json({ success: false, error: "Invalid enrollment details" }, { status: 400 });
+    }
+
     const effSchool = (schoolName || defaultSchoolName || "").trim();
     const targetMonth = sessionMonth || "December";
     const cleanSubName = toTitleCase(submitterName.trim());
     const cleanSubEmail = submitterEmail.trim();
     const cleanSubMobile = (submitterMobile || "").trim();
-
-    // 1. Process payment screenshot if provided
-    let screenshotUrl: string | null = null;
-    if (paymentScreenshotBase64 && typeof paymentScreenshotBase64 === "string") {
-      try {
-        const matches = paymentScreenshotBase64.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
-        const base64Data = matches ? matches[2] : paymentScreenshotBase64;
-        const buffer = Buffer.from(base64Data, "base64");
-
-        const uploadsDir = path.join(process.cwd(), "public", "uploads", "payments");
-        if (!fs.existsSync(uploadsDir)) {
-          fs.mkdirSync(uploadsDir, { recursive: true });
-        }
-
-        const ext = (paymentScreenshotFileName && path.extname(paymentScreenshotFileName)) || ".png";
-        const safeBase = cleanSubName.toLowerCase().replace(/[^a-z0-9]/g, "_");
-        const fileName = `${Date.now()}_${safeBase}${ext}`;
-        const filePath = path.join(uploadsDir, fileName);
-
-        fs.writeFileSync(filePath, buffer);
-        screenshotUrl = `/uploads/payments/${fileName}`;
-      } catch (uploadErr) {
-        console.warn("Screenshot save warning:", uploadErr);
-      }
-    }
 
     // 2. Process Candidates
     let totalFee = 0;
@@ -244,7 +165,7 @@ export async function POST(req: Request) {
         ? ((c.schoolName || "").trim() ? toSchoolTitleCase(c.schoolName.trim()) : "")
         : toSchoolTitleCase(effSchool);
 
-      const normGrade = normalizeGrade(c.grade || "Grade 1");
+      const normGrade = c.grade;
       const fee = getFeeForGrade(normGrade);
       totalFee += fee;
 
@@ -283,17 +204,7 @@ export async function POST(req: Request) {
       // Upsert into Database
       await prisma.candidate.upsert({
         where: { id: candDeterministicId },
-        update: {
-          firstName,
-          lastName,
-          examType,
-          grade: normGrade,
-          instrument,
-          expectedFee: fee,
-          teacherId,
-          sessionMonth: targetMonth,
-          updatedAt: new Date()
-        },
+        update: {},
         create: {
           id: candDeterministicId,
           firstName,
@@ -318,9 +229,9 @@ export async function POST(req: Request) {
           tableName: "Candidate",
           recordId: candDeterministicId,
           newValue: `Fee: ₹${fee}, Teacher: ${candTeacher} (${teacherId}), Month: ${targetMonth}, Submitter: ${cleanSubName} (${cleanSubMobile})`,
-          description: `Custom Form Enrollment: ${firstName} ${lastName} (${normGrade} ${instrument}) | Screenshot: ${screenshotUrl || "Via WhatsApp"}`
+          description: `Custom Form Enrollment: ${firstName} ${lastName} (${normGrade} ${instrument})`
         }
-      }).catch(err => console.warn("AuditLog warning:", err));
+      }).catch(err => console.warn("AuditLog warning:"));
 
       processedCandidates.push({
         id: candDeterministicId,
@@ -373,46 +284,13 @@ export async function POST(req: Request) {
       if (res.success) rpAppended = res.rowsAppended;
     }
 
-    // 4. Construct WhatsApp Message URL for 6282920294
-    // Format: "I have submitted form for (Candidates name) and (Grade) , total : (total fee)"
-    let waMessage = "";
-    if (processedCandidates.length === 1) {
-      const c = processedCandidates[0];
-      const name = `${c.firstName} ${c.lastName}`.trim();
-      waMessage = `I have submitted form for ${name} and ${c.grade} , total : ₹${totalFee.toLocaleString("en-IN")}`;
-    } else {
-      const list = processedCandidates
-        .map(c => `${c.firstName} ${c.lastName} and ${c.grade}`)
-        .join(", ");
-      waMessage = `I have submitted form for ${list} , total : ₹${totalFee.toLocaleString("en-IN")}`;
-    }
-
-    const whatsappUrl = `https://wa.me/916282920294?text=${encodeURIComponent(waMessage)}`;
-
     return NextResponse.json({
       success: true,
-      message: `Successfully enrolled ${processedCandidates.length} candidate(s)!`,
-      summary: {
-        totalCandidates: processedCandidates.length,
-        totalFee,
-        musicAppended,
-        rpAppended,
-        screenshotUrl,
-        whatsappUrl
-      },
-      candidates: processedCandidates.map(c => ({
-        name: `${c.firstName} ${c.lastName}`,
-        grade: c.grade,
-        instrument: c.instrument,
-        examType: c.examType,
-        gender: c.gender,
-        fee: c.fee
-      }))
-    });
-
+      summary: { totalCandidates: processedCandidates.length, totalFee, musicAppended, rpAppended }
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error: any) {
-    console.error("API Error in /api/entries/enroll:", error);
-    return NextResponse.json({ success: false, error: error.message || "Failed to process enrollment" }, { status: 500 });
+    console.error("API Error in /api/entries/enroll:");
+    return NextResponse.json({ success: false, error: "Request failed"}, { status: 500 });
   }
 }
 

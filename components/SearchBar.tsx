@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, FormEvent, useRef } from 'react';
 import { performAISearch } from '@/lib/aiSearch';
-import { getAllProducts } from '@/lib/data';
+import { getAllProducts } from '@/lib/catalog';
 import Fuse from 'fuse.js';
 
 export default function SearchBar() {

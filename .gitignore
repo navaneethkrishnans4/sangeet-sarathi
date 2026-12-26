@@ -44,3 +44,14 @@ next-env.d.ts
 data_engine/*.json
 __pycache__/
 *.py[cod]
+
+# Local service accounts, private uploads and financial exports
+credentials.json
+*service-account*.json
+*-firebase-adminsdk-*.json
+/private/
+/public/uploads/payments/
+/data_engine/*.xlsx
+/data_engine/*.csv
+/data_engine/*.pdf
+/items_temp.xlsx

@@ -1,3 +1,4 @@
+from exam_fees import fee_for_grade
 import os
 import json
 import hashlib
@@ -51,8 +52,8 @@ def sync_data(session_month="September"):
     gc = gspread.service_account(filename=CREDS_PATH)
 
     sheets = [
-        ('1o-c-nrvq-LoQYyvAmGBgxsNQ6X9hll52LC-APwYxcqE', 'Classical & Jazz'),
-        ('1ee7cgY_YJjgTpMPtH7pQtVVDN1JWAjGlcONtqwae1VA', 'Rock & Pop')
+        (os.environ["MUSIC_MASTER_SHEET_ID"], 'Classical & Jazz'),
+        (os.environ["ROCK_POP_MASTER_SHEET_ID"], 'Rock & Pop')
     ]
 
     total_upserted = 0
@@ -86,6 +87,8 @@ def sync_data(session_month="September"):
                     expected_fee = float(fee_val) if fee_val else 0.0
                 except ValueError:
                     expected_fee = 0.0
+                if not expected_fee:
+                    expected_fee = fee_for_grade(grade)
 
                 # 1. Resolve Teacher
                 teacher_key, _ = get_teacher_key_and_name(applicant, submitter, school, sub_email, cand_email)

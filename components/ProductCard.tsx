@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { Product } from '@/lib/data';
+import type { Product } from '@/lib/data';
 import styles from './ProductCard.module.css';
 
 export default function ProductCard({ product }: { product: Product }) {

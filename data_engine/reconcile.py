@@ -15,6 +15,7 @@ import shutil
 import pdfplumber
 import openpyxl
 import gspread
+import os
 from pathlib import Path
 from openpyxl.styles import Font, PatternFill
 
@@ -28,7 +29,8 @@ ALIASES_CSV    = APP_DIR / "bank_aliases.csv"
 DASHBOARD_PATH = BASE_DIR / "Fee_Dashboard.xlsx"
 
 # Minimum deposit amount to consider (fees start at 5500)
-MIN_DEPOSIT = 5500.0
+from exam_fees import FEES
+MIN_DEPOSIT = min(FEES.values())
 
 
 # ── Step 1: Parse Bank Statements ─────────────────────────────────────────────
@@ -432,7 +434,7 @@ def pass2_grouped_match(unmatched_deposits, candidates, aggregated, matched_so_f
             tx_to_process.append(group[0])
         else:
             total = sum(t["amount"] for t in group)
-            if total >= 5500:
+            if total >= MIN_DEPOSIT:
                 merged = {
                     "date": group[-1]["date"],
                     "narration": " | ".join(t["narration"] for t in group),
@@ -682,8 +684,8 @@ def fetch_master_data():
         
     gc = gspread.service_account(filename=str(creds_path))
     # Note: Hardcoding defaults for simplicity, these correspond to the current sheets
-    music_sheet_id = '1o-c-nrvq-LoQYyvAmGBgxsNQ6X9hll52LC-APwYxcqE'
-    rp_sheet_id = '1ee7cgY_YJjgTpMPtH7pQtVVDN1JWAjGlcONtqwae1VA'
+    music_sheet_id = os.environ["MUSIC_MASTER_SHEET_ID"]
+    rp_sheet_id = os.environ["ROCK_POP_MASTER_SHEET_ID"]
 
     candidates = []
     aggregated = {}

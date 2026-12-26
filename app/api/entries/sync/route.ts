@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -27,18 +28,7 @@ const prisma = new PrismaClient({ adapter });
 
 const GENERIC_EMAILS = ["trinitykochi.ops.office@gmail.com"];
 
-const FEE_MAP: Record<string, number> = {
-  "initial": 5500,
-  "in": 5500,
-  "grade 1": 6050,
-  "grade 2": 6700,
-  "grade 3": 7700,
-  "grade 4": 8600,
-  "grade 5": 9700,
-  "grade 6": 11300,
-  "grade 7": 12200,
-  "grade 8": 13500
-};
+import { getFeeForGrade } from "@/lib/fees";
 
 function parseProduct(productStr: string): { grade: string; instrument: string } {
   const s = (productStr || "").trim();
@@ -78,7 +68,7 @@ function parseFee(rawFee: any, grade: string): number {
     const numMatch = String(rawFee).replace(/,/g, "").match(/(\d{4,5})/);
     if (numMatch) return parseFloat(numMatch[1]);
   }
-  return FEE_MAP[grade.toLowerCase()] || 6050;
+  return getFeeForGrade(grade);
 }
 
 function parseDob(rawDob: any): string {
@@ -180,6 +170,8 @@ async function resolveTeacher(
 }
 
 export async function POST(req: Request) {
+  const denied = await requireRole("admin", true);
+  if (denied) return denied;
   try {
     let sessionMonth = "December";
     try {
@@ -215,7 +207,7 @@ export async function POST(req: Request) {
     try {
       formResponses = await readGoogleSheetRows(FORM_RESPONSES_SHEET_ID, "'Form Responses 1'!A2:N");
     } catch (err: any) {
-      console.warn("Could not read Form Responses 1 tab, attempting generic lookup:", err.message);
+      console.warn("Could not read Form Responses 1 tab, attempting generic lookup:");
     }
 
     const newMusicCandidates: CandidateSheetRow[] = [];
@@ -290,7 +282,7 @@ export async function POST(req: Request) {
       if (res.success) {
         musicAppended = res.rowsAppended;
       } else {
-        console.error("Error appending to Music Master Sheet:", res.error);
+        console.error("Error appending to Music Master Sheet:");
       }
     }
 
@@ -302,7 +294,7 @@ export async function POST(req: Request) {
       if (res.success) {
         rpAppended = res.rowsAppended;
       } else {
-        console.error("Error appending to Rock & Pop Master Sheet:", res.error);
+        console.error("Error appending to Rock & Pop Master Sheet:");
       }
     }
 
@@ -413,7 +405,7 @@ export async function POST(req: Request) {
     });
 
   } catch (error: any) {
-    console.error("API Error in /api/entries/sync:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error("API Error in /api/entries/sync:");
+    return NextResponse.json({ success: false, error: "Request failed" }, { status: 500 });
   }
 }

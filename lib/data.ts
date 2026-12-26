@@ -1,5 +1,7 @@
-import { db } from './firebase';
-import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
+import { getFirestore } from "firebase-admin/firestore";
+import { adminApp } from "./access";
+
+const productsCollection = () => getFirestore(adminApp()).collection("products");
 
 export interface Product {
     id: string;
@@ -12,8 +14,6 @@ export interface Product {
     specs: string[];
     stockStatus: 'in_stock' | 'out_of_stock' | 'on_order';
     visible: boolean;
-    dealer?: string; // Admin only
-    dealerPrice?: string; // Admin only
     discountPrice?: string; // Visible (Sale price)
     keywords?: string[]; // Search keywords
 }
@@ -43,8 +43,6 @@ const docToProduct = (doc: any): Product => {
         specs: data.specs || [],
         stockStatus: data.stockStatus || 'in_stock',
         visible: data.visible !== false, // Default to true if missing
-        dealer: data.dealer || '',
-        dealerPrice: String(data.dealerPrice || ''),
         discountPrice: String(data.discountPrice || ''),
         keywords: Array.isArray(data.keywords) ? data.keywords : []
     };
@@ -52,8 +50,8 @@ const docToProduct = (doc: any): Product => {
 
 export async function getAllProducts() {
     try {
-        const querySnapshot = await getDocs(collection(db, "products"));
-        return querySnapshot.docs.map(docToProduct);
+        const querySnapshot = await productsCollection().get();
+        return querySnapshot.docs.map(docToProduct).filter(p => p.visible);
     } catch (error) {
         console.error("Error fetching products:", error);
         return [];
@@ -62,14 +60,11 @@ export async function getAllProducts() {
 
 export async function getProductById(id: string) {
     try {
-        const docRef = doc(db, "products", id);
-        const docSnap = await getDoc(docRef);
-
-        if (docSnap.exists()) {
-            return docToProduct(docSnap);
-        } else {
-            return undefined;
-        }
+        if (!id || id.includes("/")) return undefined;
+        const snapshot = await productsCollection().doc(id).get();
+        if (!snapshot.exists) return undefined;
+        const product = docToProduct(snapshot);
+        return product.visible ? product : undefined;
     } catch (error) {
         console.error("Error fetching product by ID:", error);
         return undefined;
@@ -78,12 +73,7 @@ export async function getProductById(id: string) {
 
 export async function getProducts(category: string, queryText: string, aiSearchIds?: string[]) {
     try {
-        const q = collection(db, "products");
-        const querySnapshot = await getDocs(q);
-        let products = querySnapshot.docs.map(docToProduct);
-
-        // Filter out hidden products for the public shop
-        products = products.filter(p => p.visible !== false);
+        let products = await getAllProducts();
 
         if (category && category !== 'all') {
             products = products.filter(p => p.category === category);

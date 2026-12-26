@@ -13,7 +13,7 @@ type Message = {
 
 export default function ChatPage() {
     const [messages, setMessages] = useState<Message[]>([
-        { id: 'initial', role: 'assistant', text: 'Hi! I am your AI Database Assistant. You can ask me questions about your Candidates, Teachers, and Transactions. For example, "How many candidates enrolled from teacher Shone Music School?"' }
+        { id: 'initial', role: 'assistant', text: 'Ask about enrollment counts and expected fees by grade and payment status.' }
     ]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -178,7 +178,7 @@ export default function ChatPage() {
                             type="text"
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
-                            placeholder="Ask about your candidates, teachers, or transactions..."
+                            placeholder="Ask about enrollment totals or expected fees..."
                             disabled={isLoading}
                             className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-50 text-gray-900"
                         />

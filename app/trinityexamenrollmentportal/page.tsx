@@ -142,17 +142,7 @@ const ROCK_POP_INSTRUMENTS = [
   "Other"
 ];
 
-const GRADES_WITH_FEES = [
-  { grade: "Initial", fee: 5500 },
-  { grade: "Grade 1", fee: 6050 },
-  { grade: "Grade 2", fee: 6700 },
-  { grade: "Grade 3", fee: 7700 },
-  { grade: "Grade 4", fee: 8600 },
-  { grade: "Grade 5", fee: 9700 },
-  { grade: "Grade 6", fee: 11300 },
-  { grade: "Grade 7", fee: 12200 },
-  { grade: "Grade 8", fee: 13500 },
-];
+import { GRADES_WITH_FEES, defaultFee } from "@/lib/fees";
 
 const DEFAULT_UPI_ID = "mssangeetsarathi.eazypay@icici";
 const BANK_ACCOUNT_NUMBER = "026205005146";
@@ -205,7 +195,7 @@ export default function PublicEnrollPage() {
   // Compute total fee
   const totalFee = candidates.reduce((sum, c) => {
     const item = GRADES_WITH_FEES.find(g => g.grade.toLowerCase() === c.grade.toLowerCase());
-    return sum + (item ? item.fee : 6050);
+    return sum + (item ? item.fee : defaultFee);
   }, 0);
 
   // Add Candidate - Auto-populates school from previous candidates
@@ -598,7 +588,7 @@ export default function PublicEnrollPage() {
                   <tbody className="divide-y divide-slate-200">
                     {candidates.map((c, idx) => {
                       const currentFeeItem = GRADES_WITH_FEES.find(g => g.grade.toLowerCase() === c.grade.toLowerCase());
-                      const candFee = currentFeeItem ? currentFeeItem.fee : 6050;
+                      const candFee = currentFeeItem ? currentFeeItem.fee : defaultFee;
                       const formattedName = `${toTitleCase(c.firstName)} ${toTitleCase(c.lastName)}`;
                       const formattedSchool = c.hasNoSchool || !c.schoolName 
                         ? "None (Independent)" 
@@ -997,7 +987,7 @@ export default function PublicEnrollPage() {
 
               {candidates.map((cand, index) => {
                 const currentFeeItem = GRADES_WITH_FEES.find(g => g.grade.toLowerCase() === cand.grade.toLowerCase());
-                const candFee = currentFeeItem ? currentFeeItem.fee : 6050;
+                const candFee = currentFeeItem ? currentFeeItem.fee : defaultFee;
                 const instrumentsList = cand.examSuite === "Rock & Pop" ? ROCK_POP_INSTRUMENTS : CLASSICAL_INSTRUMENTS;
 
                 return (
@@ -1544,7 +1534,7 @@ export default function PublicEnrollPage() {
                       <tbody className="divide-y divide-slate-200">
                         {candidates.map((c, i) => {
                           const currentFeeItem = GRADES_WITH_FEES.find(g => g.grade.toLowerCase() === c.grade.toLowerCase());
-                          const candFee = currentFeeItem ? currentFeeItem.fee : 6050;
+                          const candFee = currentFeeItem ? currentFeeItem.fee : defaultFee;
                           const instName = c.examSuite === "Rock & Pop" && c.instrument.toLowerCase().includes("drum")
                             ? "Drums"
                             : (c.examSuite === "Classical & Jazz" && c.instrument.toLowerCase().includes("drum") ? "Drum Kit" : c.instrument);

@@ -1,5 +1,6 @@
+import { requireRole } from "@/lib/access";
 import { NextResponse } from "next/server";
-import { exec } from "child_process";
+import { execFile } from "child_process";
 import { promisify } from "util";
 import fs from "fs";
 import path from "path";
@@ -13,7 +14,7 @@ const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
-const execAsync = promisify(exec);
+const execAsync = promisify(execFile);
 
 async function getSummaryMetrics(month?: string | null, orderNumberStr?: string | null) {
   const candidateWhere: any = {};
@@ -141,6 +142,8 @@ async function getSummaryMetrics(month?: string | null, orderNumberStr?: string 
 }
 
 export async function GET(req: Request) {
+  const denied = await requireRole("admin");
+  if (denied) return denied;
   try {
     const url = new URL(req.url);
     const month = url.searchParams.get("month");
@@ -149,12 +152,14 @@ export async function GET(req: Request) {
     const data = await getSummaryMetrics(month, orderNumber);
     return NextResponse.json({ success: true, ...data });
   } catch (error: any) {
-    console.error("Reconciliation GET Error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error("Reconciliation GET Error:");
+    return NextResponse.json({ success: false, error: "Request failed" }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
+  const denied = await requireRole("admin", true);
+  if (denied) return denied;
   try {
     const formData = await req.formData();
     const files = formData.getAll("statements") as File[];
@@ -164,24 +169,23 @@ export async function POST(req: Request) {
     }
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "recon-statements-"));
-    const tempFilePaths: string[] = [];
-
-    for (const file of files) {
-      const buffer = Buffer.from(await file.arrayBuffer());
-      const tempPath = path.join(tmpDir, file.name);
-      fs.writeFileSync(tempPath, buffer);
-      tempFilePaths.push(tempPath);
+    try {
+      const paths = [];
+      for (const file of files) {
+        const buffer = Buffer.from(await file.arrayBuffer());
+        if (!buffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+          return NextResponse.json({ error: "Invalid PDF" }, { status: 400 });
+        }
+        const filename = path.join(tmpDir, `${paths.length}.pdf`);
+        fs.writeFileSync(filename, buffer, { mode: 0o600 });
+        paths.push(filename);
+      }
+      await execAsync("python3", ["reconcile_db.py", "--pdf", ...paths], {
+        cwd: path.resolve(process.cwd(), "data_engine")
+      });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
-
-    const dbEngineDir = path.resolve(process.cwd(), "data_engine");
-    const pdfArgs = tempFilePaths.map(p => `"${p}"`).join(" ");
-    const reconCmd = `python3 reconcile_db.py --pdf ${pdfArgs}`;
-
-    console.log("Running reconciliation engine:", reconCmd);
-    const { stdout, stderr } = await execAsync(reconCmd, { cwd: dbEngineDir });
-
-    // Cleanup temp directory
-    fs.rmSync(tmpDir, { recursive: true, force: true });
 
     // Re-fetch updated metrics
     const updatedData = await getSummaryMetrics();
@@ -189,12 +193,11 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       message: `Successfully processed ${files.length} bank statement PDF(s)!`,
-      output: stdout + (stderr ? "\nSTDERR:\n" + stderr : ""),
       ...updatedData
     });
 
   } catch (error: any) {
-    console.error("Reconciliation POST Error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error("Reconciliation POST Error:");
+    return NextResponse.json({ success: false, error: "Request failed" }, { status: 500 });
   }
 }

@@ -1,10 +1,9 @@
 import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 
-export const MUSIC_MASTER_SHEET_ID = "1o-c-nrvq-LoQYyvAmGBgxsNQ6X9hll52LC-APwYxcqE";
-export const ROCK_POP_MASTER_SHEET_ID = "1ee7cgY_YJjgTpMPtH7pQtVVDN1JWAjGlcONtqwae1VA";
-export const FORM_RESPONSES_SHEET_ID = "1OvS1YA9PVKCMCrATyRRsW3sYUIzO88X6UUqVOFakUt0";
+
+export const MUSIC_MASTER_SHEET_ID = process.env.MUSIC_MASTER_SHEET_ID || "";
+export const ROCK_POP_MASTER_SHEET_ID = process.env.ROCK_POP_MASTER_SHEET_ID || "";
+export const FORM_RESPONSES_SHEET_ID = process.env.FORM_RESPONSES_SHEET_ID || "";
 
 export function generateUuid(name: string): string {
   const hash = crypto.createHash("sha1").update(name).digest("hex");
@@ -90,38 +89,6 @@ export function validateDob(dobStr?: string): { valid: boolean; error?: string; 
   };
 }
 
-const DEFAULT_SERVICE_ACCOUNT = {
-  client_email: "trinity-sheets-service@trinity-503109.iam.gserviceaccount.com",
-  private_key: `-----BEGIN PRIVATE KEY-----
-MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDB8adPV3JBj67K
-dJnKhE7XeksCcVGhG8cqG/CzxXWVBje8ZF/ajThxQmhcxKtllNBnJtE7NiVj+G/D
-QbabyNo+xBTX915LR/PQsiQGGlsX9N/2c3rvZnTqW7EiUWKzcnWNke9IEfTIQ7DT
-xcQ0eurOtZehVC1kfRtGlzdBBHvnPClQazFO1+UmFU8Yco3Sko/KMcJtIJzvKqif
-XIfozCY6fqXD9+JvIlxNFDqecc507DNjlzrVaFIcBrPiQc2G90cxGYHqMd2BLGWQ
-g07szIHEklK3PLdPl61w2rcEeu/NeQScBrzIXJrzTNbp25HzTq+iFa1U9P1n8B5u
-sIA1rO0NAgMBAAECggEAHHcuelu4Xl0LZ5WzmODQfZnqdoJRW9cq5UhSjOA3gNb3
-yUPmObquhRkdHjiTe4ZbDDjLTuiElma5aKw1dCoHtlyrPoOFKIF4DLKIzQiDREHh
-uVd7vLWKBXfNyN6vIO10yYGY4DgaeGZPBtYpFRbRbeODTN+BBhXCshqxtm5FDUwq
-q5ZHT1CWeaF3zBD7D81UhMhfYh8ozBD6t2oGPkzZBmsjG/ugmitO3ftA/Lmom5Xb
-uL5dI9Iv5dwC0hZHNhA/SFhY2tDPo1kQYmt8Ty/sh9VKXSLu7YXJ0/nc+GLf6z0F
-sShVUJhxgwchGM8zbzqv0jI+ia4/8GPV/MzMKWuzgQKBgQDt5BqPumQH5XE5E63C
-gb0ouqWaIQTBpGoeGXo0+hWpMTEnhdIR4BQDljoNIbKwhEcBgjPz6L/FJM1j2T/K
-sF9b3pfYebOyS1jXVhRMDV1UfF7cJ5StR8JL3U/BkYDtBbR9zOffBcw3vLg7sCmG
-+LK6+WsZFpErDuAx5l9YcwGa4QKBgQDQtSHYtVLXhlFii9c1KlbfAcp7o6C3QCpq
-14QemckAy43OG7CJsPAjgVQLQyL9i1cMSRLaR/0p/K6iuOWoxHUE4fBsitKuyR28
-ZAIWXOm96LAryoTGIEyhDpZne8Nq3VprIC+lqNyALuza4z7MPQIE3rDkx5c5Maci
-dk4YgTqjrQKBgDfqIYQe31wrxc0QnwrUy81C8aGkmSWaq4afnmXNUkIOWetcPOAO
-tyWQrdxgS0vKC5aDMArobgq8d7o8Wg4eHovNagtrr5z8sMkMZoDps0IkaXd9piiE
-cVq7jf+FX7RWXvIis21sQ2/mX7dH1LrwwbHI5i9jaoOgX3nbGBYGEh6BAoGBAIjG
-O7EuW2T9FHbVmCqyXY32OYE/YYLWXTX5mQ8Iz25i98Kb6NzDhQxvo+lhjRvF5j0Z
-4m4EgYeznarsKy2n2dxiSVKIw7th98fPboLDTzdyt4lrRgolfrKJwc19kTqGZ8wO
-ossY17B1kCl+hVgJnzobyqeTmaoUvShbiaCLiCddAoGAVar3DTXYKODPQYXOZQNb
-JlW5gy2vhn6IZlmnezn2qvNydGOsAMvBTuCp2M0CAgUvSUuh8i+Y+J9QnevivR5Y
-avYWamL7VaI0kmpjRtcuk5ikYLnLsrJUqKF0fHwgb5KTREg2C3V+prGSZW+LwaO1
-zswRWByQs3V2iv2VURn5xag=
------END PRIVATE KEY-----`
-};
-
 function getCredentials(): { client_email: string; private_key: string } {
   if (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && process.env.GOOGLE_SERVICE_ACCOUNT_KEY) {
     return {
@@ -130,22 +97,7 @@ function getCredentials(): { client_email: string; private_key: string } {
     };
   }
 
-  const possiblePaths = [
-    path.join(process.cwd(), "data_engine", "credentials.json"),
-    path.join(process.cwd(), "credentials.json")
-  ];
-  for (const p of possiblePaths) {
-    if (fs.existsSync(/*turbopackIgnore: true*/ p)) {
-      try {
-        const raw = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ p, "utf-8"));
-        if (raw.client_email && raw.private_key) {
-          return raw;
-        }
-      } catch {}
-    }
-  }
-
-  return DEFAULT_SERVICE_ACCOUNT;
+  throw new Error("Missing Sheets credentials");
 }
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
@@ -185,7 +137,7 @@ async function getAccessToken(): Promise<string> {
 
   const tokenData = await tokenRes.json();
   if (!tokenData.access_token) {
-    throw new Error(`Failed to obtain Google OAuth access token: ${JSON.stringify(tokenData)}`);
+    throw new Error(`Failed to obtain Google OAuth access token`);
   }
 
   cachedToken = {
@@ -231,6 +183,9 @@ export async function appendCandidatesToGoogleSheet(
   }
 
   // If no explicit targetSheetId is specified, safely partition candidates by suite!
+  if (!MUSIC_MASTER_SHEET_ID || !ROCK_POP_MASTER_SHEET_ID) {
+    return { success: false, rowsAppended: 0, sheetType: "None", error: "Sheets unavailable" };
+  }
   if (!targetSheetId) {
     const isCandidateRP = (c: CandidateSheetRow) => {
       const type = (c.examType || "").toLowerCase();
@@ -342,7 +297,7 @@ export async function appendCandidatesToGoogleSheet(
     });
 
     const range = encodeURIComponent("'Enrolment Sheet'!A:AL");
-    const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}:append?valueInputOption=USER_ENTERED`;
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}:append?valueInputOption=RAW`;
 
     const res = await fetch(url, {
       method: "POST",
@@ -355,8 +310,8 @@ export async function appendCandidatesToGoogleSheet(
 
     const data = await res.json();
     if (data.error) {
-      console.error("Google Sheets append API error:", data.error);
-      return { success: false, rowsAppended: 0, sheetType, error: data.error.message || "Failed to append rows" };
+      console.error("Google Sheets append API error:");
+      return { success: false, rowsAppended: 0, sheetType, error: "Failed to append rows" };
     }
 
     if (params.highlightYellow && data.updates && data.updates.updatedRange) {
@@ -394,7 +349,7 @@ export async function appendCandidatesToGoogleSheet(
             })
           });
         } catch (colorErr) {
-          console.warn("Failed to apply yellow highlight:", colorErr);
+          console.warn("Failed to apply yellow highlight:");
         }
       }
     }
@@ -406,12 +361,12 @@ export async function appendCandidatesToGoogleSheet(
     };
 
   } catch (err: any) {
-    console.error("appendCandidatesToGoogleSheet error:", err);
+    console.error("appendCandidatesToGoogleSheet error:");
     return {
       success: false,
       rowsAppended: 0,
       sheetType: "Error",
-      error: err.message
+      error: "Sheet update failed"
     };
   }
 }
