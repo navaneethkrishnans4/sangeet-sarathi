@@ -97,19 +97,25 @@ test("public catalog omits private fields and hidden products", async () => {
 });
 
 test("session creation rejects stale logins and unassigned accounts", async () => {
+  let originAllowed = false;
   let claims = { role: "admin", auth_time: 0 };
   const route = load("app/api/session/route.ts", {
     "@/lib/access": {
-      sameOrigin: () => true,
+      sameOrigin: () => originAllowed,
       roleOf: role => role,
       cookieName: "__session",
       identity: () => ({ verifyIdToken: () => claims, createSessionCookie: () => "opaque" })
     }
   });
   const login = () => route.POST({ json: () => ({ token: "example" }) });
-  assert.equal((await login()).status, 403);
+  assert.equal((await (await login()).json()).code, "origin");
+  originAllowed = true;
+  assert.equal((await login()).status, 401);
   claims = { auth_time: Math.floor(Date.now() / 1000) };
-  assert.equal((await login()).status, 403);
+  const denied = await login();
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).code, "missing_role");
+  assert.equal(denied.headers.has("set-cookie"), false);
   claims.role = "staff";
   const result = await login();
   assert.equal(result.status, 200);
