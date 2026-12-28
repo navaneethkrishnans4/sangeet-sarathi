@@ -122,3 +122,57 @@ test("session creation rejects stale logins and unassigned accounts", async () =
   assert.match(result.headers.get("set-cookie"), /HttpOnly/);
   assert.match(result.headers.get("set-cookie"), /SameSite=strict/i);
 });
+
+test("product imports require same-origin admin access and restrict remote sources", async () => {
+  const parser = load('lib/mahal.ts', {});
+  for (const link of ['https://example.com/products/x','https://sangeethmahal.com.example.com/products/a','http://sangeethmahal.com/products/x','https://sangeethmahal.com/admin']) {
+    assert.throws(() => parser.productURL(link));
+  }
+  assert.equal(parser.productURL('https://sangeethmahal.com/collections/guitars/products/example?variant=123'), 'https://sangeethmahal.com/products/example');
+  assert.throws(() => parser.photoURL('//example.com/cdn/shop/files/a.jpg'));
+  assert.throws(() => parser.photoURL('/cdn/shop/files/a.svg'));
+  const route = load('app/api/admin/product-import/route.ts', {
+    '@/lib/mahal': parser,
+    '@/lib/access': {requireRole(role,write){
+      assert.equal(role,'admin');assert.equal(write,true);
+      return new Response(null,{status:403});
+    }}
+  });
+  assert.equal((await route.POST({})).status,403);
+});
+
+test("import extracts formatted product copy and only the gallery", () => {
+  const {parseProduct}=load('lib/mahal.ts',{});
+  const item=parseProduct(`<main><div class="product-details"><h1>Guitar</h1>
+    <rte-formatter><h3>Features</h3><ul><li><strong>Spruce</strong></li></ul>
+    <script>bad()</script><table><tr><td>Finish</td><td>Natural</td></tr></table></rte-formatter></div>
+    <media-gallery><div class="product-media"><img src="/cdn/shop/files/a.jpg?width=40">
+    <img src="/cdn/shop/files/a.jpg?width=200"><img src="https://example.com/x.jpg"></div></media-gallery>
+    <img src="/cdn/shop/files/related.jpg"></main>`);
+  assert.equal(item.title,'Guitar');
+  assert.match(item.description,/### Features/);
+  assert.match(item.description,/\*\*Spruce\*\*/);
+  assert.match(item.description,/Finish — Natural/);
+  assert.doesNotMatch(item.description,/bad/);
+  assert.equal(item.images.length,1);
+});
+
+test("admin import handles rate limits, descriptions and image bytes", async t => {
+  const route = load('app/api/admin/product-import/route.ts', {
+    '@/lib/mahal':load('lib/mahal.ts',{}),
+    '@/lib/access':{requireRole:async()=>undefined}
+  });
+  const url='https://sangeethmahal.com/products/example';
+  const request=(url,image=false)=>route.POST({json:()=>({url,image})});
+  const fetchMock=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:429}));
+  assert.equal((await request(url)).status,429);
+  fetchMock.mock.mockImplementation(async()=>new Response(
+    '<main><div class="product-details"><h1>Keyboard</h1><rte-formatter><p>Keys</p></rte-formatter></div><media-gallery><div class="product-media"><img src="/cdn/shop/files/k.jpg"></div></media-gallery></main>',
+    {headers:{'Content-Type':'text/html'}}));
+  const listing=await (await request(url)).json();
+  assert.equal(listing.description,'Keys');
+  const bytes=Uint8Array.of(255,216,255,217);
+  fetchMock.mock.mockImplementation(async()=>new Response(bytes,{headers:{'Content-Type':'image/jpeg'}}));
+  const photo=await request(listing.images[0],true);
+  assert.deepEqual(new Uint8Array(await photo.arrayBuffer()),bytes);
+});

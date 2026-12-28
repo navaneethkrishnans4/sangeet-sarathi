@@ -1,3 +1,4 @@
+import ProductDescription from '@/components/ProductDescription';
 import { getProductById } from '@/lib/data';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -73,10 +74,10 @@ export default async function ProductPage({
 
                     <div style={{ marginBottom: '2.5rem' }}>
                         <h3 style={{ fontSize: '1.2rem', marginBottom: '1rem', fontFamily: 'var(--font-body)' }}>Description</h3>
-                        <p style={{ color: 'var(--text-secondary)', lineHeight: '1.6' }}>{product.description}</p>
+                        <ProductDescription text={product.description} />
                     </div>
 
-                    <div style={{ marginBottom: '3rem' }}>
+                    {product.specs?.length > 0 && <div style={{ marginBottom: '3rem' }}>
                         <h3 style={{ fontSize: '1.2rem', marginBottom: '1rem', fontFamily: 'var(--font-body)' }}>Specifications</h3>
                         <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                             {product.specs && product.specs.map((spec, i) => (
@@ -86,7 +87,7 @@ export default async function ProductPage({
                                 </li>
                             ))}
                         </ul>
-                    </div>
+                    </div>}
 
                     <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                         <Link

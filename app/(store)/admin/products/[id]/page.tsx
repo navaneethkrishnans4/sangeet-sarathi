@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { db, storage } from '@/lib/firebase';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
-import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import DescriptionEditor from '@/components/DescriptionEditor';
 import Image from 'next/image';
 import imageCompression from 'browser-image-compression';
 
@@ -111,6 +112,12 @@ export default function EditProductPage() {
         const files = e.target.files;
         if (!files || files.length === 0) return;
         
+        const selected = Array.from(files);
+        e.target.value = '';
+        await uploadFiles(selected).catch(() => alert("Image upload failed"));
+    };
+
+    const uploadFiles = async (files: File[]) => {
         setUploadingImage(true);
         setUploadProgress(0);
 
@@ -158,10 +165,8 @@ export default function EditProductPage() {
                             setUploadProgress(overallProgress);
                         },
                         (error) => reject(error),
-                        async () => {
-                            const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-                            newUrls.push(downloadURL);
-                            resolve();
+                        () => {
+                            getDownloadURL(uploadTask.snapshot.ref).then(url => { newUrls.push(url); resolve(); }, reject);
                         }
                     );
                 });
@@ -170,43 +175,17 @@ export default function EditProductPage() {
             setImages(prev => [...prev, ...newUrls]);
         } catch (err) {
             console.error("Upload failed", err);
-            alert("Image upload failed");
+            throw new Error("Image upload failed");
         } finally {
             setUploadingImage(false);
             setUploadProgress(0);
-            // Reset input
-            if (e.target) e.target.value = '';
+
         }
     };
 
-    const removeImage = async (indexToRemove: number) => {
-        const urlToRemove = images[indexToRemove];
-        
-        // Optimistically remove from UI
-        setImages(prev => prev.filter((_, i) => i !== indexToRemove));
-
-        // Optionally attempt to delete from storage if it's a firebase storage URL
-        if (urlToRemove.includes('firebasestorage.googleapis.com')) {
-            try {
-                // Extract path from URL (very basic extraction)
-                // A better approach is to store a map of path: url in firestore, but this works for simple urls
-                // Or simply rely on the fact that we don't strictly need to delete from storage immediately
-                // We'll leave the file in storage for safety in this simple implementation unless requested.
-                // However, user requested to not consume too much space.
-                const decodedUrl = decodeURIComponent(urlToRemove);
-                const pathStart = decodedUrl.indexOf('/o/') + 3;
-                const pathEnd = decodedUrl.indexOf('?alt=media');
-                if (pathStart > 2 && pathEnd > pathStart) {
-                    const filePath = decodedUrl.substring(pathStart, pathEnd);
-                    const fileRef = ref(storage, filePath);
-                    await deleteObject(fileRef);
-                    console.log("Deleted from storage:", filePath);
-                }
-            } catch (err) {
-                console.error("Failed to delete from storage", err);
-                // We don't alert here because it was successfully removed from the UI array
-            }
-        }
+    // Several inventory IDs can share one file. Only unlink it on save.
+    const removeImage = (index: number) => {
+        setImages(prev => prev.filter((_, i) => i !== index));
     };
 
     const makeCoverPhoto = (index: number) => {
@@ -265,15 +244,8 @@ export default function EditProductPage() {
                         </label>
                     </div>
 
-                    <label>
-                        <span style={{ display: 'block', fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>Description</span>
-                        <textarea
-                            value={description}
-                            onChange={(e) => setDescription(e.target.value)}
-                            rows={4}
-                            style={{ width: '100%', padding: '0.75rem', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', borderRadius: '6px', resize: 'vertical' }}
-                        />
-                    </label>
+                    <DescriptionEditor text={description} change={setDescription} productId={productId}
+                        busy={uploadingImage || isSaving} upload={uploadFiles}/>
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
                         <label>
